@@ -6,10 +6,11 @@
 The following files were used as context for generating this wiki page:
 
 - [CHANGELOG.md](https://github.com/reeper316099/VariantScope/blob/main/CHANGELOG.md)
-- [INTERVIEW.md](https://github.com/reeper316099/VariantScope/blob/main/INTERVIEW.md)
-- [LICENSE](https://github.com/reeper316099/VariantScope/blob/main/LICENSE)
 - [README.md](https://github.com/reeper316099/VariantScope/blob/main/README.md)
-- [src/core/stats.js](https://github.com/reeper316099/VariantScope/blob/main/src/core/stats.js)
+- [desktop/go.sum](https://github.com/reeper316099/VariantScope/blob/main/desktop/go.sum)
+- [desktop/third_party/PATCHES.md](https://github.com/reeper316099/VariantScope/blob/main/desktop/third_party/PATCHES.md)
+- [desktop/third_party/go-webview2/pkg/edge/ICoreWebView2NavigationCompletedEventArgs.go](https://github.com/reeper316099/VariantScope/blob/main/desktop/third_party/go-webview2/pkg/edge/ICoreWebView2NavigationCompletedEventArgs.go)
+- [docs/ARCHITECTURE.md](https://github.com/reeper316099/VariantScope/blob/main/docs/ARCHITECTURE.md)
 
 </details>
 
@@ -23,7 +24,7 @@ This section provides precise definitions of domain-specific concepts (biology a
 ## Domain Terms
 
 ### pLDDT
-* **Definition:** Predicted Local Distance Difference Test. An per-residue confidence score assigned by AlphaFold ranging from 0 to 100 stored in the B-factor column of PDB files. 
+* **Definition:** Predicted Local Distance Difference Test. A per-residue confidence score assigned by AlphaFold ranging from 0 to 100 stored in the B-factor column of PDB files. 
 * **Codebase Role:** Used to colorize the 3D molecular viewer and evaluate structural confidence bands (`PLDDT_CONFIDENT >= 70`).
 * **Implementation:** [src/core/stats.js:11-12](https://github.com/reeper316099/VariantScope/blob/main/src/core/stats.js#L11-L12), [src/ui/viewer3d.js](https://github.com/reeper316099/VariantScope/blob/main/src/ui/viewer3d.js)
 
@@ -75,26 +76,48 @@ Sources: [CHANGELOG.md:41-42](https://github.com/reeper316099/VariantScope/blob/
 
 Sources: [CHANGELOG.md:30-31](https://github.com/reeper316099/VariantScope/blob/main/CHANGELOG.md#L30-L31), [src/main.js](https://github.com/reeper316099/VariantScope/blob/main/src/main.js)
 
-### vs:library
-* **Definition:** The internal state schema and storage namespace representing saved user gene collections, metadata, and folder hierarchies.
-* **Codebase Role:** Persists opened gene analyses across sessions in browser `localStorage` or desktop JSON files.
-* **Implementation:** [README.md:39-50](https://github.com/reeper316099/VariantScope/blob/main/README.md#L39-L50), [src/core/library.js](https://github.com/reeper316099/VariantScope/blob/main/src/core/library.js), [src/core/folders.js](https://github.com/reeper316099/VariantScope/blob/main/src/core/folders.js)
+### preferences.json
+* **Definition:** The structured JSON file stored in the desktop app's data folder that records the user's saved-genes library (`vs:library`), folder hierarchy (`vs:folders`), theme, and recent searches.
+* **Codebase Role:** Persists user state across application sessions in the Go desktop app.
+* **Implementation:** [desktop/preferences.go](https://github.com/reeper316099/VariantScope/blob/main/desktop/preferences.go), [CHANGELOG.md:26-30](https://github.com/reeper316099/VariantScope/blob/main/CHANGELOG.md#L26-L30)
 
-Sources: [README.md:39-50](https://github.com/reeper316099/VariantScope/blob/main/README.md#L39-L50), [CHANGELOG.md:9-16](https://github.com/reeper316099/VariantScope/blob/main/CHANGELOG.md#L9-L16)
+Sources: [desktop/preferences.go](https://github.com/reeper316099/VariantScope/blob/main/desktop/preferences.go), [CHANGELOG.md:26-30](https://github.com/reeper316099/VariantScope/blob/main/CHANGELOG.md#L26-L30)
 
 ### api-cache
-* **Definition:** The local persistence directory or storage store containing raw JSON responses retrieved from public APIs (`UniProt`, `AlphaFold`, `ClinVar`, `gnomAD`).
+* **Definition:** The local persistence directory containing raw JSON responses retrieved from public APIs (`UniProt`, `AlphaFold`, `ClinVar`, `gnomAD`).
 * **Codebase Role:** Enables offline operation in the desktop app and fast loading times without redundant network requests.
-* **Implementation:** [README.md:49-50](https://github.com/reeper316099/VariantScope/blob/main/README.md#L49-L50), [electron/disk-cache.js](https://github.com/reeper316099/VariantScope/blob/main/electron/disk-cache.js)
+* **Navigation/Storage:** Stored as files in the app data folder (`api-cache/<GENE>~<hash>.json`) on desktop or `localStorage` on the web.
+* **Implementation:** [README.md:52](https://github.com/reeper316099/VariantScope/blob/main/README.md#L52), [desktop/cache.go](https://github.com/reeper316099/VariantScope/blob/main/desktop/cache.go)
 
-Sources: [README.md:49-50](https://github.com/reeper316099/VariantScope/blob/main/README.md#L49-L50), [electron/disk-cache.js](https://github.com/reeper316099/VariantScope/blob/main/electron/disk-cache.js)
+Sources: [README.md:52](https://github.com/reeper316099/VariantScope/blob/main/README.md#L52), [desktop/cache.go](https://github.com/reeper316099/VariantScope/blob/main/desktop/cache.go)
 
-### Bridge
-* **Definition:** The secure Inter-Process Communication (IPC) boundary established via Electron context bridge, exposing a strictly limited set of functions from the main process to the renderer sandbox.
-* **Codebase Role:** Limits exposed surface area to exactly six functions (`fetchJson`, `saveFile`, `loadCache`, `listCache`, `deleteCache`, `getAppVersion`).
-* **Implementation:** [CHANGELOG.md:28](https://github.com/reeper316099/VariantScope/blob/main/CHANGELOG.md#L28), [electron/preload.cjs:1-25](https://github.com/reeper316099/VariantScope/blob/main/electron/preload.cjs#L1-L25)
+### Wails Bridge
+* **Definition:** The secure Inter-Process Communication (IPC) boundary exposed to the web view via `window.api`, interfacing the frontend with the Go backend.
+* **Codebase Role:** Exposes exactly six functions (`fetchJson`, `saveFile`, `loadCache`, `listCache`, `deleteCache`, `getAppVersion`) to sandbox the renderer.
+* **Implementation:** [desktop/bridge/wails-bridge.js](https://github.com/reeper316099/VariantScope/blob/main/desktop/bridge/wails-bridge.js), [desktop/app.go](https://github.com/reeper316099/VariantScope/blob/main/desktop/app.go)
 
-Sources: [CHANGELOG.md:28](https://github.com/reeper316099/VariantScope/blob/main/CHANGELOG.md#L28), [electron/preload.cjs:1-25](https://github.com/reeper316099/VariantScope/blob/main/electron/preload.cjs#L1-L25)
+Sources: [desktop/bridge/wails-bridge.js](https://github.com/reeper316099/VariantScope/blob/main/desktop/bridge/wails-bridge.js), [desktop/app.go](https://github.com/reeper316099/VariantScope/blob/main/desktop/app.go)
+
+### WebView2
+* **Definition:** Microsoft's embeddable web control based on Chromium used by Wails to render the UI on Windows systems.
+* **Codebase Role:** Provides the host web runtime for the Go desktop application on Windows, requiring patched COM vtables for event interception.
+* **Implementation:** [CHANGELOG.md:16](https://github.com/reeper316099/VariantScope/blob/main/CHANGELOG.md#L16), [desktop/third_party/PATCHES.md](https://github.com/reeper316099/VariantScope/blob/main/desktop/third_party/PATCHES.md)
+
+Sources: [CHANGELOG.md:16](https://github.com/reeper316099/VariantScope/blob/main/CHANGELOG.md#L16), [desktop/third_party/PATCHES.md](https://github.com/reeper316099/VariantScope/blob/main/desktop/third_party/PATCHES.md)
+
+### NSIS
+* **Definition:** Nullsoft Scriptable Install System. An open-source scripting tool used to build Windows desktop installer executables.
+* **Codebase Role:** Used to package the compiled Go binary and assets into a Windows installer `.exe`.
+* **Implementation:** [scripts/build-desktop-go.mjs](https://github.com/reeper316099/VariantScope/blob/main/scripts/build-desktop-go.mjs), [docs/PUBLISHING.md](https://github.com/reeper316099/VariantScope/blob/main/docs/PUBLISHING.md)
+
+Sources: [scripts/build-desktop-go.mjs](https://github.com/reeper316099/VariantScope/blob/main/scripts/build-desktop-go.mjs), [docs/PUBLISHING.md](https://github.com/reeper316099/VariantScope/blob/main/docs/PUBLISHING.md)
+
+### MSIX
+* **Definition:** A Windows app package format that provides a modern packaging and deployment experience for Windows applications.
+* **Codebase Role:** Packages the desktop application for submission to the Microsoft Store via Partner Center.
+* **Implementation:** [CHANGELOG.md:18](https://github.com/reeper316099/VariantScope/blob/main/CHANGELOG.md#L18), [docs/MICROSOFT_STORE.md](https://github.com/reeper316099/VariantScope/blob/main/docs/MICROSOFT_STORE.md)
+
+Sources: [CHANGELOG.md:18](https://github.com/reeper316099/VariantScope/blob/main/CHANGELOG.md#L18), [docs/MICROSOFT_STORE.md](https://github.com/reeper316099/VariantScope/blob/main/docs/MICROSOFT_STORE.md)
 
 ### Shard
 * **Definition:** A parallel execution partition within GitHub Actions CI workflows.
@@ -109,6 +132,13 @@ Sources: [README.md:61](https://github.com/reeper316099/VariantScope/blob/main/R
 * **Implementation:** [.github/workflows/release.yml](https://github.com/reeper316099/VariantScope/blob/main/.github/workflows/release.yml), [package.json](https://github.com/reeper316099/VariantScope/blob/main/package.json)
 
 Sources: [.github/workflows/release.yml](https://github.com/reeper316099/VariantScope/blob/main/.github/workflows/release.yml), [package.json](https://github.com/reeper316099/VariantScope/blob/main/package.json)
+
+### Self-Test
+* **Definition:** An automated diagnostic suite embedded in the Go desktop application and test scripts to verify internal navigation and data parsing pipelines.
+* **Codebase Role:** Executes end-to-end sanity checks across platforms during CI and development.
+* **Implementation:** [desktop/selftest.go](https://github.com/reeper316099/VariantScope/blob/main/desktop/selftest.go), [scripts/selftest-desktop-go.mjs](https://github.com/reeper316099/VariantScope/blob/main/scripts/selftest-desktop-go.mjs)
+
+Sources: [desktop/selftest.go](https://github.com/reeper316099/VariantScope/blob/main/desktop/selftest.go), [scripts/selftest-desktop-go.mjs](https://github.com/reeper316099/VariantScope/blob/main/scripts/selftest-desktop-go.mjs)
 
 ---
 
@@ -140,24 +170,24 @@ Sources: [src/core/stats.js:3-34](https://github.com/reeper316099/VariantScope/b
 
 ## System Architecture Space to Code Entity Mapping
 
-Diagram illustrating how architectural concepts (`api-cache`, `bridge`, `vs:library`) correspond to implementation files and runtime objects in the codebase.
+Diagram illustrating how architectural concepts (`preferences.json`, `api-cache`, `Wails Bridge`) correspond to implementation files and runtime objects in the codebase.
 
 ```mermaid
 graph TD
     subgraph "ArchitecturalSpace"
-        G["api-cache Disk Store"]
-        H["Electron Preload Bridge"]
-        I["Saved Library Storage"]
+        G["preferences.json Storage"]
+        H["api-cache Disk Store"]
+        I["Wails Preload Bridge"]
     end
 
     subgraph "CodeEntitySpace"
-        J["electron/disk-cache.js"]
-        K["electron/preload.cjs"]
-        L["src/core/library.js"]
+        J["desktop/preferences.go"]
+        K["desktop/cache.go"]
+        L["desktop/bridge/wails-bridge.js"]
     end
 
     G --> J
     H --> K
     I --> L
 ```
-Sources: [electron/disk-cache.js](https://github.com/reeper316099/VariantScope/blob/main/electron/disk-cache.js), [electron/preload.cjs:1-25](https://github.com/reeper316099/VariantScope/blob/main/electron/preload.cjs#L1-L25), [src/core/library.js](https://github.com/reeper316099/VariantScope/blob/main/src/core/library.js)
+Sources: [desktop/preferences.go](https://github.com/reeper316099/VariantScope/blob/main/desktop/preferences.go), [desktop/cache.go](https://github.com/reeper316099/VariantScope/blob/main/desktop/cache.go), [desktop/bridge/wails-bridge.js](https://github.com/reeper316099/VariantScope/blob/main/desktop/bridge/wails-bridge.js)
